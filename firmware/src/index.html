@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inky display</title>
+<style>
+body{font:1rem system-ui;max-width:38rem;margin:2rem auto;padding:0 1rem}
+form,label,pre{display:block;margin:1rem 0}textarea{display:block;width:100%;box-sizing:border-box}
+button,input,textarea{font:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<h1>Inky display</h1>
+<label>Bearer token (if configured) <input id="token" type="password" autocomplete="off"></label>
+<form id="text">
+  <label>Display text <textarea id="message" rows="4" maxlength="255"></textarea></label>
+  <label><input id="large" type="checkbox"> Large text</label>
+  <label><input id="invert" type="checkbox"> White on black</label>
+  <button>Send text</button>
+</form>
+<form id="upload">
+  <label>Packed bitmap (4,736 bytes) <input id="file" type="file" required></label>
+  <button>Upload bitmap</button>
+</form>
+<button id="clear" type="button">Clear</button>
+<button id="refresh" type="button">Full refresh</button>
+<details>
+  <summary>Device settings</summary>
+  <form id="settings" method="post" action="/config/form">
+    <label>JSON overrides<textarea id="settings-json" name="config" rows="6" autocomplete="off" spellcheck="false" placeholder='{"buttons":{"a":{"action":"next_page"}}}' required></textarea></label>
+    <p>Saving replaces all previous overrides and restarts the display. Requires the current bearer token.</p>
+    <button>Save and restart</button>
+  </form>
+</details>
+<p id="result" role="status"></p>
+<h2>Device status</h2>
+<pre id="status">Loading…</pre>
+<script>
+const el = id => document.getElementById(id);
+async function status() {
+  try {
+    const response = await fetch('/status', {cache:'no-store'});
+    if (!response.ok) throw new Error(response.status);
+    el('status').textContent = JSON.stringify(await response.json(), null, 2);
+  } catch (error) {
+    el('status').textContent = 'Status unavailable (' + error.message + ')';
+  }
+}
+async function send(path, method, contentType, body) {
+  const headers = {};
+  if (el('token').value) headers.Authorization = 'Bearer ' + el('token').value;
+  if (contentType) headers['Content-Type'] = contentType;
+  try {
+    const response = await fetch(path, {method, headers, body});
+    el('result').textContent = response.status + ' ' + await response.text();
+    status();
+  } catch (error) {
+    el('result').textContent = error.message;
+  }
+}
+el('text').onsubmit = event => {
+  event.preventDefault();
+  send('/text', 'POST', 'application/json', JSON.stringify({
+    text: el('message').value, large: el('large').checked, invert: el('invert').checked
+  }));
+};
+el('upload').onsubmit = event => {
+  event.preventDefault();
+  const file = el('file').files[0];
+  if (file.size === 4736) send('/display', 'PUT', 'application/octet-stream', file);
+  else el('result').textContent = 'Select a 4,736-byte packed bitmap.';
+};
+el('settings').onsubmit = event => {
+  event.preventDefault();
+  const body = new URLSearchParams(new FormData(event.currentTarget));
+  send('/config/form', 'POST', 'application/x-www-form-urlencoded', body);
+};
+el('clear').onclick = () => send('/clear', 'POST');
+el('refresh').onclick = () => send('/refresh', 'POST');
+status();
+setInterval(status, 5000);
+</script>

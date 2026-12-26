@@ -1,0 +1,17 @@
+[package]
+name = "inkyctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+inky-core = { path = "../core" }
+clap = { version = "4.5", features = ["derive", "env"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "pnm"] }
+embedded-graphics = "0.8.2"
+rumqttc = { version = "0.25.1", default-features = false, optional = true }
+ureq = { version = "3.6", default-features = false }
+
+[features]
+default = ["mqtt"]
+mqtt = ["dep:rumqttc"]

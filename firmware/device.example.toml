@@ -1,0 +1,54 @@
+[wifi]
+ssid = ""
+password = ""
+hostname = "inky"
+mdns = true
+
+# Set address to enable static IPv4. With DHCP these settings can be omitted.
+# address = "192.168.1.50"
+# prefix = 24
+# gateway = "192.168.1.1"
+# dns = ["192.168.1.1"]
+
+[http]
+enabled = true
+port = 80
+# When empty, display writes are open to the LAN and HTTP reboot is disabled.
+bearer_token = ""
+allow_reboot = false
+
+[display]
+min_interval_ms = 3000
+# Enable after verifying partial refresh on your panel. Zero disables it.
+max_partial_refreshes = 0
+max_draw_bytes = 4096
+max_draw_elements = 32
+
+[buttons]
+a = { action = "previous_page", mqtt = true }
+b = { action = "next_page", mqtt = true }
+c = { action = "refresh", mqtt = true }
+# Set pages = [] to disable offline page navigation.
+
+[[buttons.pages]]
+text = "Pico Inky\nLocal pages"
+large = true
+
+[[buttons.pages]]
+text = "A: previous page\nB: next page\nC: full refresh"
+large = true
+
+[mqtt]
+enabled = false
+broker = "192.168.1.2"
+port = 1883
+username = ""
+password = ""
+device_id = "inky"
+topic_prefix = "inky"
+allow_reboot = false
+
+[home_assistant]
+enabled = true
+discovery_prefix = "homeassistant"
+birth_topic = "homeassistant/status"

@@ -1,0 +1,178 @@
+# Copy into automations.yaml. The MQTT integration must point to the device's broker.
+# Change inky/inky if you changed the topic prefix or device ID.
+# Enable the automations you want to share one display.
+
+- id: inky_temperature_dashboard
+  alias: Inky temperature dashboard
+  triggers:
+    - trigger: time_pattern
+      minutes: "/10"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: inky/inky/set/draw
+        qos: 1
+        retain: false
+        payload: >-
+          {% set indoor = states('sensor.indoor_temperature') | float(none) %}
+          {% set outdoor = states('sensor.outdoor_temperature') | float(none) %}
+          {% set inside = '%.1f' | format(indoor) if indoor is not none else '--' %}
+          {% set outside = '%.1f' | format(outdoor) if outdoor is not none else '--' %}
+          {{ {
+            'version': 1, 'background': 'white', 'elements': [
+              {'type': 'rectangle', 'x': 0, 'y': 0, 'width': 296, 'height': 25, 'filled': true},
+              {'type': 'text', 'x': 10, 'y': 0, 'text': 'Temperature', 'font': 'sans-bold-14', 'color': 'white'},
+              {'type': 'text', 'x': 286, 'y': 7, 'text': now().strftime('%H:%M'), 'align': 'right', 'color': 'white'},
+              {'type': 'line', 'x1': 148, 'y1': 35, 'x2': 148, 'y2': 117},
+              {'type': 'text', 'x': 74, 'y': 40, 'text': 'INDOOR', 'align': 'center'},
+              {'type': 'text', 'x': 74, 'y': 64, 'text': inside, 'font': 'numeric-24', 'align': 'center'},
+              {'type': 'text', 'x': 222, 'y': 40, 'text': 'OUTDOOR', 'align': 'center'},
+              {'type': 'text', 'x': 222, 'y': 64, 'text': outside, 'font': 'numeric-24', 'align': 'center'},
+              {'type': 'text', 'x': 148, 'y': 105, 'text': '°C', 'font': 'mono-12', 'align': 'center'}
+            ]
+          } | to_json }}
+
+- id: inky_clock_and_date
+  alias: Inky clock and date
+  triggers:
+    - trigger: time_pattern
+      minutes: "/5"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: inky/inky/set/draw
+        qos: 1
+        retain: false
+        payload: >-
+          {% set stamp = now() %}
+          {{ {
+            'version': 1, 'background': 'white', 'elements': [
+              {'type': 'text', 'x': 148, 'y': 12, 'text': stamp.strftime('%H:%M'), 'font': 'numeric-48', 'align': 'center'},
+              {'type': 'line', 'x1': 30, 'y1': 80, 'x2': 266, 'y2': 80},
+              {'type': 'text', 'x': 148, 'y': 94, 'text': stamp.strftime('%Y-%m-%d'), 'font': 'sans-bold-14', 'align': 'center'}
+            ]
+          } | to_json }}
+
+- id: inky_electricity_prices
+  alias: Inky electricity prices
+  triggers:
+    - trigger: mqtt
+      topic: home/energy/electricity/price
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: inky/inky/set/draw
+        qos: 1
+        retain: false
+        payload: >-
+          {% set data = trigger.payload | from_json({}) %}
+          {% set current = data.current | default(none) | float(none) %}
+          {% set next = data.next | default(none) | float(none) %}
+          {% set current_text = '%+.1f ct/kWh' | format(current) if current is not none else '-- ct/kWh' %}
+          {% set next_text = '%+.1f ct/kWh' | format(next) if next is not none else '-- ct/kWh' %}
+          {{ {
+            'version': 1, 'background': 'white', 'elements': [
+              {'type': 'icon', 'x': 12, 'y': 10, 'name': 'bolt', 'scale': 2},
+              {'type': 'text', 'x': 39, 'y': 9, 'text': 'Electricity prices', 'font': 'sans-bold-14'},
+              {'type': 'line', 'x1': 12, 'y1': 37, 'x2': 284, 'y2': 37},
+              {'type': 'text', 'x': 12, 'y': 52, 'text': 'CURRENT'},
+              {'type': 'text', 'x': 113, 'y': 48, 'text': current_text, 'font': '10x20'},
+              {'type': 'text', 'x': 12, 'y': 91, 'text': 'NEXT PERIOD'},
+              {'type': 'text', 'x': 113, 'y': 87, 'text': next_text, 'font': '10x20'}
+            ]
+          } | to_json }}
+
+- id: inky_bar_chart
+  alias: Inky resource bar chart
+  triggers:
+    - trigger: mqtt
+      topic: home/metrics/chart
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: inky/inky/set/draw
+        qos: 1
+        retain: false
+        payload: >-
+          {% set values = trigger.payload | from_json({}) %}
+          {% set ns = namespace(elements=[
+            {'type': 'text', 'x': 12, 'y': 8, 'text': 'Resource usage', 'font': 'sans-bold-14'}
+          ]) %}
+          {% for label, key in [('CPU','cpu'), ('RAM','ram'), ('Disk','disk')] %}
+            {% set value = [[values[key] | default(0) | int(0), 0] | max, 100] | min %}
+            {% set y = 40 + loop.index0 * 24 %}
+            {% set ns.elements = ns.elements + [
+              {'type': 'text', 'x': 12, 'y': y, 'text': label},
+              {'type': 'progress', 'x': 65, 'y': y, 'width': 162, 'height': 14, 'value': value},
+              {'type': 'text', 'x': 283, 'y': y, 'text': value ~ ' %', 'align': 'right'}
+            ] %}
+          {% endfor %}
+          {{ {'version': 1, 'background': 'white', 'elements': ns.elements} | to_json }}
+
+- id: inky_server_status
+  alias: Inky network and server status
+  triggers:
+    - trigger: mqtt
+      topic: home/servers/status
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: inky/inky/set/draw
+        qos: 1
+        retain: false
+        payload: >-
+          {% set data = trigger.payload | from_json({}) %}
+          {% set network_ok = data.network | default(false) | bool(false) %}
+          {% set server_ok = data.server | default(false) | bool(false) %}
+          {{ {
+            'version': 1, 'background': 'white', 'elements': [
+              {'type': 'text', 'x': 12, 'y': 9, 'text': 'Connectivity', 'font': 'sans-bold-14'},
+              {'type': 'line', 'x1': 12, 'y1': 36, 'x2': 283, 'y2': 36},
+              {'type': 'icon', 'x': 13, 'y': 48, 'name': 'wifi' if network_ok else 'warning', 'scale': 2},
+              {'type': 'text', 'x': 43, 'y': 49, 'text': 'Network: ' ~ ('online' if network_ok else 'offline')},
+              {'type': 'icon', 'x': 13, 'y': 82, 'name': 'check' if server_ok else 'warning', 'scale': 2},
+              {'type': 'text', 'x': 43, 'y': 83, 'text': 'Server: ' ~ ('online' if server_ok else 'offline')}
+            ]
+          } | to_json }}
+
+- id: inky_notification
+  alias: Inky notification card
+  triggers:
+    - trigger: event
+      event_type: inky_notification
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: inky/inky/set/draw
+        qos: 1
+        retain: false
+        payload: >-
+          {% set title = (trigger.event.data.title | default('Notice') | string | regex_replace('[^ -~ -ÿ€−–—]', '?'))[:24] %}
+          {% set line1 = (trigger.event.data.message | default('') | string | regex_replace('[^ -~ -ÿ€−–—]', '?'))[:30] %}
+          {% set line2 = (trigger.event.data.message | default('') | string | regex_replace('[^ -~ -ÿ€−–—]', '?'))[30:60] %}
+          {{ {
+            'version': 1, 'background': 'white', 'elements': [
+              {'type': 'rectangle', 'x': 0, 'y': 0, 'width': 296, 'height': 32, 'filled': true},
+              {'type': 'text', 'x': 12, 'y': 6, 'text': title, 'font': 'sans-bold-14', 'color': 'white'},
+              {'type': 'text', 'x': 12, 'y': 48, 'text': line1},
+              {'type': 'text', 'x': 12, 'y': 65, 'text': line2}
+            ]
+          } | to_json }}
+
+- id: inky_button_a_action
+  alias: Inky button A action
+  triggers:
+    - trigger: state
+      entity_id: event.inky_buttons
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.from_state is not none
+           and trigger.to_state is not none
+           and trigger.to_state.state not in ['unknown', 'unavailable']
+           and trigger.to_state.attributes.event_type == 'A' }}
+  actions:
+    - action: persistent_notification.create
+      data:
+        title: Inky button
+        message: Button A was pressed.
