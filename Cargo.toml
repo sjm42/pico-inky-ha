@@ -8,6 +8,10 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
+[patch.crates-io]
+# Rust #127909 visibility fix from upstream PR #14. Remove once Embassy's PIO stack no longer uses proc-macro-error2.
+proc-macro-error2 = { git = "https://github.com/GnomedDev/proc-macro-error-2", rev = "53ff94b61c678593158db1a3d50269c6f0de0db7" }
+
 [profile.release]
 opt-level = "s"
 lto = "fat"
